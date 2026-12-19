@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cassert>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <thread>
@@ -18,7 +19,7 @@ static bool post(Dart_Port_DL port, Dart_CObject* obj) {
     fprintf(stderr, "%s\n", msg.c_str());
     if (msg == "ready" && phase == 0) phase = 1;
     else if (msg == "disposed" && phase == 2) phase = 3;
-    else abort();
+    else if (msg.rfind("log:", 0) != 0) std::_Exit(1);
   } else {
     assert(phase == 1 && obj->type == Dart_CObject_kTypedData);
     auto data = obj->value.as_typed_data;
