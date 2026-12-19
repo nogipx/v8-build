@@ -123,6 +123,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v8-15.9.128.73-$GITHUB_RUN_NUMBER" dist/* \
+          gh release create "v8-16.1.169.4-$GITHUB_RUN_NUMBER" dist/* \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --notes "V8 15.9.128.73 with ICU and the rpc_dart_wasm bridge. Source $GITHUB_SHA."
+            --notes "iOS: V8 16.1.169.4 with experimental DrumBrake exnref for Dart 3.14. Android, macOS, Windows and Linux: V8 15.9.128.73. All targets include ICU and the rpc_dart_wasm bridge. Source $GITHUB_SHA."

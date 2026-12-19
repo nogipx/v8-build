@@ -278,7 +278,7 @@ struct Guest {
       V8::InitializeICUDefaultLocation(nullptr);
 #ifdef RPC_WASM_DRUMBRAKE
       // On iPhone, --jitless alone does not select the Wasm interpreter.
-      V8::SetFlagsFromString("--jitless --wasm-jitless");
+      V8::SetFlagsFromString("--jitless --wasm-jitless --drumbrake-exnref");
 #endif
       V8::SetFlagsFromString("--wasm-max-mem-pages=1024");
       platformInstance = platform::NewDefaultPlatform(2).release();

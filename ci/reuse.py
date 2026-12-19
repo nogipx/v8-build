@@ -25,6 +25,10 @@ def key(target):
         if (name == 'build.sh' and not target.startswith('windows-') and
                 fingerprint == 'db4ded7b818c50c121a037ef0d5af44030128fbec6e505d62efb094da8ea8a2f'):
             fingerprint = 'af31a7dc3d47dbaf418872482f17b19a5c0fff105977fd6efc8b20192ae9a866'
+        # Only the RPC_WASM_DRUMBRAKE branch changed since release 10.
+        if (name == 'native/v8.cpp' and not target.startswith('ios-') and
+                fingerprint == '0daa305577b763a2692fc03db027f39aebcf383f3561552ca09cfa3cafcbccb5'):
+            fingerprint = '6a09a5f4b9a6598632b16543814d389c68820203745f8170b41bb8a3e3c41d8f'
         digest.update(bytes.fromhex(fingerprint))
     return digest.hexdigest()
 
