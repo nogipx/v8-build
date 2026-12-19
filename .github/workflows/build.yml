@@ -4,7 +4,13 @@ on:
     branches: [main]
     paths: [native/**, bridge.gn, build.sh]
   workflow_dispatch:
+    inputs:
+      build_run:
+        description: Existing main run ID to verify and publish again (blank compiles V8)
+        type: string
+        required: false
 permissions:
+  actions: read
   contents: read
 jobs:
   build:
@@ -24,7 +30,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Validate original build
+        if: inputs.build_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN: ${{ inputs.build_run }}
+        run: ./check-source.sh "$BUILD_RUN"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: inputs.build_run != ''
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build_run }}
+          name: ${{ matrix.target }}
+          path: dist
       - name: Build library
+        if: inputs.build_run == ''
         run: ./build.sh ${{ matrix.target }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -58,7 +78,13 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - run: cd dist && sha256sum * > SHA256SUMS
+      - name: Record compilation run and checksums
+        env:
+          BUILD_RUN: ${{ inputs.build_run || github.run_id }}
+        run: |
+          cd dist
+          echo "https://github.com/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" > BUILD_RUN
+          sha256sum * > SHA256SUMS
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-path: dist/*
