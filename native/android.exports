@@ -1,0 +1,8 @@
+{
+  global:
+    rpc_wasm_v8_start;
+    rpc_wasm_v8_send;
+    rpc_wasm_v8_ack;
+    rpc_wasm_v8_stop;
+  local: *;
+};

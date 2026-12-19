@@ -39,7 +39,7 @@ git -C dart checkout FETCH_HEAD -- runtime/include LICENSE
 cd v8
 mkdir rpc_bridge
 cp -R ../dart/runtime/include rpc_bridge/
-cp "$root/native/v8.cpp" rpc_bridge/
+cp "$root/native/v8.cpp" "$root/native/android.exports" rpc_bridge/
 cat "$root/bridge.gn" >> BUILD.gn
 mkdir -p out/release "$dest"
 cat > out/release/args.gn <<ARGS
