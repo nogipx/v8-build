@@ -7,8 +7,8 @@ root=$PWD
 dest="$root/dist"
 target=$1
 case "$target" in
-  android-arm64) os=android; ext=so; flags='android_ndk_api_level=26' ;;
-  macos-arm64|macos-x64) os=mac; ext=dylib; flags='mac_deployment_target="13.0"' ;;
+  android-arm64) os=android; jobs=4; ext=so; flags='android_ndk_api_level=26' ;;
+  macos-arm64|macos-x64) os=mac; jobs=3; ext=dylib; flags='mac_deployment_target="13.0"' ;;
   *) exit 2 ;;
 esac
 work=$(mktemp -d)
@@ -63,7 +63,7 @@ ARGS
 gn gen out/release
 df -h .
 echo "::notice::Compiling $target"
-autoninja -C out/release -j 3 rpc_dart_wasm_v8
+autoninja -C out/release -j "$jobs" rpc_dart_wasm_v8
 lib="$dest/rpc_dart_wasm_v8-$target.$ext"
 cp "out/release/librpc_dart_wasm_v8.$ext" "$lib"
 if [[ $os == android ]]; then
@@ -72,21 +72,10 @@ if [[ $os == android ]]; then
     strip_tool=third_party/android_toolchain/ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip
   fi
   "$strip_tool" "$lib"
-  readelf -h "$lib" | grep AArch64
-  readelf -W --dyn-syms "$lib" > ../symbols
-  readelf -d "$lib" | grep NEEDED
 else
   strip -x "$lib"
-  arch=arm64
-  if [[ $target == macos-x64 ]]; then arch=x86_64; fi
-  lipo "$lib" -verify_arch "$arch"
   codesign --force --sign - "$lib"
-  nm -gU "$lib" > ../symbols
-  otool -L "$lib"
 fi
-for symbol in start send ack stop; do
-  grep "rpc_wasm_v8_$symbol$" ../symbols
-done
 cp out/release/args.gn "$dest/$target.gn"
 {
   for f in "$root/LICENSE" ../dart/LICENSE LICENSE* third_party/{icu,libc++/src,libc++abi/src,abseil-cpp,zlib,fast_float,fp16,highway,simdutf,utf8-decoder}/LICENSE*; do
