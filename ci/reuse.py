@@ -19,7 +19,13 @@ def key(target):
     digest = hashlib.sha256(target.encode())
     for name in paths:
         digest.update(name.encode() + b'\0')
-        digest.update(hashlib.sha256(Path(name).read_bytes()).digest())
+        fingerprint = hashlib.sha256(Path(name).read_bytes()).hexdigest()
+        # One-time compatibility with the identical non-Windows build in
+        # 76d9fc2. Any subsequent build.sh edit invalidates this mapping.
+        if (name == 'build.sh' and not target.startswith('windows-') and
+                fingerprint == 'db4ded7b818c50c121a037ef0d5af44030128fbec6e505d62efb094da8ea8a2f'):
+            fingerprint = 'af31a7dc3d47dbaf418872482f17b19a5c0fff105977fd6efc8b20192ae9a866'
+        digest.update(bytes.fromhex(fingerprint))
     return digest.hexdigest()
 
 

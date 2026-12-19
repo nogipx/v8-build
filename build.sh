@@ -45,7 +45,12 @@ test "$(git -C v8 rev-parse HEAD)" = "$v8"
 gclient runhooks
 git init -q dart
 git -C dart remote add origin https://dart.googlesource.com/sdk.git
-git -C dart fetch --filter=blob:none --depth=1 origin "$dart"
+# Git for Windows failed to materialize the filtered header blobs at checkout.
+if [[ $os == win ]]; then
+  git -C dart fetch --depth=1 origin "$dart"
+else
+  git -C dart fetch --filter=blob:none --depth=1 origin "$dart"
+fi
 git -C dart checkout FETCH_HEAD -- runtime/include LICENSE
 cd v8
 mkdir rpc_bridge
