@@ -1,0 +1,15 @@
+
+shared_library("rpc_dart_wasm_v8") {
+  sources = [
+    "rpc_bridge/v8.cpp",
+    "rpc_bridge/include/dart_api_dl.c",
+  ]
+  include_dirs = [ "rpc_bridge/include" ]
+  deps = [ ":v8", ":v8_libbase", ":v8_libplatform" ]
+  if (is_android) {
+    libs = [ "log", "android" ]
+    ldflags = [ "-Wl,-z,max-page-size=16384" ]
+  } else if (is_mac) {
+    ldflags = [ "-Wl,-exported_symbol,_rpc_wasm_v8_*" ]
+  }
+}
