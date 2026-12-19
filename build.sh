@@ -62,11 +62,16 @@ $flags
 ARGS
 gn gen out/release
 df -h .
+echo "::notice::Compiling $target"
 autoninja -C out/release -j 3 rpc_dart_wasm_v8
 lib="$dest/rpc_dart_wasm_v8-$target.$ext"
 cp "out/release/librpc_dart_wasm_v8.$ext" "$lib"
 if [[ $os == android ]]; then
-  third_party/llvm-build/Release+Asserts/bin/llvm-strip "$lib"
+  strip_tool=third_party/llvm-build/Release+Asserts/bin/llvm-strip
+  if [[ ! -x $strip_tool ]]; then
+    strip_tool=third_party/android_toolchain/ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip
+  fi
+  "$strip_tool" "$lib"
   readelf -h "$lib" | grep AArch64
   readelf -W --dyn-syms "$lib" > ../symbols
   readelf -d "$lib" | grep NEEDED
@@ -74,7 +79,8 @@ else
   strip -x "$lib"
   arch=arm64
   if [[ $target == macos-x64 ]]; then arch=x86_64; fi
-  lipo -verify_arch "$arch" "$lib"
+  lipo "$lib" -verify_arch "$arch"
+  codesign --force --sign - "$lib"
   nm -gU "$lib" > ../symbols
   otool -L "$lib"
 fi
@@ -83,7 +89,7 @@ for symbol in start send ack stop; do
 done
 cp out/release/args.gn "$dest/$target.gn"
 {
-  for f in "$root/LICENSE" ../dart/LICENSE LICENSE* third_party/{icu,libc++,libc++abi,abseil-cpp,zlib,fast_float,fp16,highway,simdutf}*/LICENSE*; do
+  for f in "$root/LICENSE" ../dart/LICENSE LICENSE* third_party/{icu,libc++/src,libc++abi/src,abseil-cpp,zlib,fast_float,fp16,highway,simdutf,utf8-decoder}/LICENSE*; do
     if [[ -f $f ]]; then echo "=== $(basename "$(dirname "$f")")/$(basename "$f") ==="; cat "$f"; echo; fi
   done
 } > "$dest/NOTICE-$target.txt"
