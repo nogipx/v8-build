@@ -2,18 +2,24 @@ name: V8
 on:
   push:
     branches: [main]
-    paths: [native/**, bridge.gn, build.sh]
+    paths: [native/**, targets/**, bridge.gn, build.sh, LICENSE]
   workflow_dispatch:
     inputs:
       build_run:
-        description: Existing main run ID to verify and publish again (blank compiles V8)
+        description: Optional main run ID for strict restore. Blank automatically reuses matching builds.
         type: string
         required: false
 permissions:
   actions: read
   contents: read
+  attestations: read
+defaults:
+  run:
+    shell: bash
 jobs:
   build:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    concurrency: v8-${{ matrix.target }}
     strategy: &targets
       fail-fast: false
       matrix:
@@ -24,35 +30,40 @@ jobs:
             runner: macos-26
           - target: macos-x64
             runner: macos-26
+          - target: ios-simulator-arm64
+            runner: macos-26
+          - target: ios-device-arm64
+            runner: macos-26
+          - target: linux-x64
+            runner: ubuntu-24.04
+          - target: windows-x64
+            runner: windows-2025
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 240
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Validate original build
-        if: inputs.build_run != ''
+      - name: Find matching library
+        id: lookup
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_RUN: ${{ inputs.build_run }}
-        run: ./check-source.sh "$BUILD_RUN"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        if: inputs.build_run != ''
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.build_run }}
-          name: ${{ matrix.target }}
-          path: dist
-      - name: Build library
-        if: inputs.build_run == ''
-        run: ./build.sh ${{ matrix.target }}
+        run: python3 ci/reuse.py lookup ${{ matrix.target }}
+      - name: Compile missing library
+        if: steps.lookup.outputs.hit != 'true'
+        run: |
+          ./build.sh ${{ matrix.target }}
+          python3 ci/reuse.py record ${{ matrix.target }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ${{ matrix.target }}
+          name: ${{ steps.lookup.outputs.name }}
+          overwrite: true
           path: dist/*
           if-no-files-found: error
   verify:
     needs: build
+    if: "!cancelled()"
     strategy: *targets
     runs-on: ${{ matrix.runner }}
     steps:
@@ -61,12 +72,32 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: ${{ matrix.target }}
+          pattern: ${{ matrix.target }}-*
+          merge-multiple: true
           path: dist
-      - run: ./verify.sh ${{ matrix.target }}
+      - run: |
+          python3 ci/reuse.py check ${{ matrix.target }}
+          ./verify.sh ${{ matrix.target }}
+  simulator:
+    needs: build
+    if: "!cancelled()"
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: ios-simulator-arm64-*
+          path: dist
+          merge-multiple: true
+      - run: |
+          python3 ci/reuse.py check ios-simulator-arm64
+          bash ci/simulator.sh
   release:
     if: github.ref == 'refs/heads/main'
-    needs: verify
+    needs: [build, verify, simulator]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -78,9 +109,9 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - name: Record compilation run and checksums
+      - name: Record assembly run and checksums
         env:
-          BUILD_RUN: ${{ inputs.build_run || github.run_id }}
+          BUILD_RUN: ${{ github.run_id }}
         run: |
           cd dist
           echo "https://github.com/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" > BUILD_RUN

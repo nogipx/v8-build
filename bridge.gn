@@ -15,7 +15,18 @@ shared_library("rpc_dart_wasm_v8") {
       "-Wl,-z,max-page-size=16384",
       "-Wl,--version-script=" + rebase_path(inputs[0], root_build_dir),
     ]
-  } else if (is_mac) {
+  } else if (is_win) {
+    libs = [ "bcrypt.lib" ]
+  } else if (is_mac || is_ios) {
+    if (is_ios) {
+      assert(v8_jitless && v8_enable_webassembly && v8_enable_drumbrake)
+      # The embedder does not install a process-wide WASM trap handler.
+      assert(v8_drumbrake_bounds_checks)
+      defines = [ "RPC_WASM_DRUMBRAKE" ]
+    }
     ldflags = [ "-Wl,-exported_symbol,_rpc_wasm_v8_*" ]
+    if (is_ios) {
+      ldflags += [ "-Wl,-dead_strip_dylibs" ]
+    }
   }
 }

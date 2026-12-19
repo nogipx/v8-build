@@ -8,6 +8,14 @@
 #include <libplatform/libplatform.h>
 #include <v8.h>
 
+#if defined(_WIN32)
+#include <windows.h>
+#include <bcrypt.h>
+#elif defined(__linux__) && !defined(__ANDROID__)
+#include <cerrno>
+#include <sys/random.h>
+#endif
+
 #include <atomic>
 #include <condition_variable>
 #include <cstdlib>
@@ -158,8 +166,27 @@ struct Guest {
     if (!args[0]->IsArrayBufferView()) return;
     auto v = args[0].As<ArrayBufferView>();
     if (v->ByteLength() > 65536 || v->ByteLength() == 0) return;
-    arc4random_buf(static_cast<uint8_t*>(v->GetBuffer()->Data()) + v->ByteOffset(),
-                   v->ByteLength());
+    auto* data = static_cast<uint8_t*>(v->GetBuffer()->Data()) + v->ByteOffset();
+    size_t remaining = v->ByteLength();
+#if defined(_WIN32)
+    if (BCryptGenRandom(nullptr, data, static_cast<ULONG>(remaining),
+                        BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) {
+      args.GetIsolate()->ThrowError("System random source failed");
+    }
+#elif defined(__linux__) && !defined(__ANDROID__)
+    while (remaining) {
+      auto n = getrandom(data, remaining, 0);
+      if (n < 0 && errno == EINTR) continue;
+      if (n <= 0) {
+        args.GetIsolate()->ThrowError("System random source failed");
+        return;
+      }
+      data += n;
+      remaining -= n;
+    }
+#else
+    arc4random_buf(data, remaining);
+#endif
   }
 
   void run(Isolate* i, const Bytes& wasm, const std::string& source) {
@@ -249,6 +276,10 @@ struct Guest {
   void start(Bytes wasm, std::string source) {
     std::call_once(init, [] {
       V8::InitializeICUDefaultLocation(nullptr);
+#ifdef RPC_WASM_DRUMBRAKE
+      // On iPhone, --jitless alone does not select the Wasm interpreter.
+      V8::SetFlagsFromString("--jitless --wasm-jitless");
+#endif
       V8::SetFlagsFromString("--wasm-max-mem-pages=1024");
       platformInstance = platform::NewDefaultPlatform(2).release();
       V8::InitializePlatform(platformInstance);
@@ -282,7 +313,11 @@ struct Guest {
 using GuestHandle = std::shared_ptr<Guest>;
 }  // namespace
 
+#ifdef _WIN32
+#define API extern "C" __declspec(dllexport)
+#else
 #define API extern "C" __attribute__((visibility("default")))
+#endif
 API GuestHandle* rpc_wasm_v8_start(void* api, int64_t port, uint8_t* bytes,
                               intptr_t len, const char* source) {
   static const auto status = Dart_InitializeApiDL(api);

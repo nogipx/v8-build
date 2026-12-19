@@ -7,11 +7,14 @@ root=$PWD
 dest="$root/dist"
 target=$1
 case "$target" in
-  android-arm64) os=android; jobs=4; ext=so; flags='android_ndk_api_level=26' ;;
-  macos-arm64|macos-x64) os=mac; jobs=3; ext=dylib; flags='mac_deployment_target="13.0"' ;;
+  android-arm64|macos-arm64|macos-x64|ios-simulator-arm64|ios-device-arm64|linux-x64|windows-x64) ;;
   *) exit 2 ;;
 esac
+source "targets/${target%%-*}.sh"
 work=$(mktemp -d)
+if [[ $os == win ]]; then
+  work=$(mktemp -d /c/v8.XXXXXX)
+fi
 cd "$work"
 checkout() {
   git init -q "$1"
@@ -22,12 +25,20 @@ checkout() {
 }
 checkout depot_tools https://chromium.googlesource.com/chromium/tools/depot_tools.git "$tools"
 export PATH="$work/depot_tools:$PATH" DEPOT_TOOLS_UPDATE=0
-"$work/depot_tools/ensure_bootstrap"
+if [[ $os == win ]]; then
+  export DEPOT_TOOLS_WIN_TOOLCHAIN=0
+  cmd.exe //c depot_tools\\bootstrap\\win_tools.bat
+  gclient() { gclient.bat "$@"; }
+  gn() { gn.bat "$@"; }
+  autoninja() { autoninja.bat "$@"; }
+else
+  "$work/depot_tools/ensure_bootstrap"
+fi
 url=https://chromium.googlesource.com/v8/v8.git
 checkout v8 "$url" "$v8"
 gclient config --unmanaged --name v8 "$url"
-if [[ $os == android ]]; then
-  echo "target_os = ['android']" >> .gclient
+if [[ $os == android || $os == ios ]]; then
+  echo "target_os = ['$os']" >> .gclient
 fi
 gclient sync --no-history --nohooks --revision "v8@$v8" -j 4
 test "$(git -C v8 rev-parse HEAD)" = "$v8"
@@ -44,7 +55,7 @@ cat "$root/bridge.gn" >> BUILD.gn
 mkdir -p out/release "$dest"
 cat > out/release/args.gn <<ARGS
 target_os="$os"
-target_cpu="${target#*-}"
+target_cpu="${target##*-}"
 is_debug=false
 is_component_build=false
 symbol_level=0
@@ -65,14 +76,20 @@ df -h .
 echo "::notice::Compiling $target"
 autoninja -C out/release -j "$jobs" rpc_dart_wasm_v8
 lib="$dest/rpc_dart_wasm_v8-$target.$ext"
-cp "out/release/librpc_dart_wasm_v8.$ext" "$lib"
+if [[ $os == win ]]; then
+  cp out/release/rpc_dart_wasm_v8.dll "$lib"
+else
+  cp "out/release/librpc_dart_wasm_v8.$ext" "$lib"
+fi
 if [[ $os == android ]]; then
   strip_tool=third_party/llvm-build/Release+Asserts/bin/llvm-strip
   if [[ ! -x $strip_tool ]]; then
     strip_tool=third_party/android_toolchain/ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip
   fi
   "$strip_tool" "$lib"
-else
+elif [[ $os == linux ]]; then
+  strip --strip-unneeded "$lib"
+elif [[ $os != win ]]; then
   strip -x "$lib"
   codesign --force --sign - "$lib"
 fi
