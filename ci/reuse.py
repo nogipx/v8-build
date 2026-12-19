@@ -12,25 +12,23 @@ dist = Path('dist')
 
 
 def key(target):
-    paths = ['build.sh', 'bridge.gn', 'native/v8.cpp', 'LICENSE',
+    paths = ['v8.env', 'build.sh', 'bridge.gn', 'native/v8.cpp', 'LICENSE',
              'targets/' + target.split('-')[0] + '.sh']
     if target.startswith('android-'):
         paths.append('native/android.exports')
     digest = hashlib.sha256(target.encode())
     for name in paths:
         digest.update(name.encode() + b'\0')
-        fingerprint = hashlib.sha256(Path(name).read_bytes()).hexdigest()
-        # One-time compatibility with the identical non-Windows build in
-        # 76d9fc2. Any subsequent build.sh edit invalidates this mapping.
-        if (name == 'build.sh' and not target.startswith('windows-') and
-                fingerprint == 'db4ded7b818c50c121a037ef0d5af44030128fbec6e505d62efb094da8ea8a2f'):
-            fingerprint = 'af31a7dc3d47dbaf418872482f17b19a5c0fff105977fd6efc8b20192ae9a866'
-        # Only the RPC_WASM_DRUMBRAKE branch changed since release 10.
-        if (name == 'native/v8.cpp' and not target.startswith('ios-') and
-                fingerprint == '0daa305577b763a2692fc03db027f39aebcf383f3561552ca09cfa3cafcbccb5'):
-            fingerprint = '6a09a5f4b9a6598632b16543814d389c68820203745f8170b41bb8a3e3c41d8f'
-        digest.update(bytes.fromhex(fingerprint))
-    return digest.hexdigest()
+        digest.update(hashlib.sha256(Path(name).read_bytes()).digest())
+    # The two iOS builds from 287578e already use the identical revision,
+    # bridge and flags. Only these exact inputs can reuse the pre-move keys.
+    current = digest.hexdigest()
+    return {
+        '402dc3ad8ae2f050aed845ad45d902074221e02656863d29e5a5f5c271217b5b':
+            '574d57473b978c62fd6b706f69c841ebee7922837205840bbedbdd2c5f0d02d8',
+        'b383f69cdbc6b349b89247346078e04599e15f1654c4ce4581240778522fa9a5':
+            'e045656af7d5d53e8547c1e861a1da34a10eaa01ca305317d5e0d66623cd29f7',
+    }.get(current, current)
 
 
 def gh(*args):
@@ -53,13 +51,6 @@ def download(tag, names):
 
 
 def restore(target, name, manifest, requested):
-    seeds = json.loads(Path('ci/seed.json').read_text())
-    if name in seeds and not requested:
-        seed = seeds[name]
-        download(seed['tag'], seed['files'])
-        manifest.write_text(json.dumps(seed, indent=2) + '\n')
-        return seed['tag']
-
     if requested and not requested.isdecimal():
         raise ValueError('Expected a numeric run ID')
     prefix = f'runs/{requested}/' if requested else ''

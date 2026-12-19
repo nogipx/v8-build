@@ -2,7 +2,7 @@ name: V8
 on:
   push:
     branches: [main]
-    paths: [native/**, targets/**, bridge.gn, build.sh, LICENSE]
+    paths: [v8.env, native/**, targets/**, bridge.gn, build.sh, LICENSE]
   workflow_dispatch:
     inputs:
       build_run:
@@ -105,6 +105,9 @@ jobs:
       id-token: write
       artifact-metadata: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           path: dist
@@ -123,6 +126,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v8-16.1.169.4-$GITHUB_RUN_NUMBER" dist/* \
+          source ./v8.env
+          gh release create "v8-$v8_version-$GITHUB_RUN_NUMBER" dist/* \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --notes "iOS: V8 16.1.169.4 with experimental DrumBrake exnref for Dart 3.14. Android, macOS, Windows and Linux: V8 15.9.128.73. All targets include ICU and the rpc_dart_wasm bridge. Source $GITHUB_SHA."
+            --notes "All targets use V8 $v8_version ($v8), ICU and the rpc_dart_wasm bridge. iOS uses experimental DrumBrake exnref for Dart 3.14. Source $GITHUB_SHA."

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-v8=ac27cdef9f6b34eb0df0842974001cc4fcca4dbc
+source ./v8.env
 tools=089bd9e1507f6c3aa468cdbda1ec8b644c1b6a04
 dart=fa8c1270c374c1346931583a17c3b7f278d3822d
 root=$PWD
@@ -36,6 +36,15 @@ else
 fi
 url=https://chromium.googlesource.com/v8/v8.git
 checkout v8 "$url" "$v8"
+actual=$(awk '/^#define V8_(MAJOR_VERSION|MINOR_VERSION|BUILD_NUMBER|PATCH_LEVEL) / {
+  value[$2]=$3
+} END {
+  print value["V8_MAJOR_VERSION"] "." value["V8_MINOR_VERSION"] "." value["V8_BUILD_NUMBER"] "." value["V8_PATCH_LEVEL"]
+}' v8/include/v8-version.h)
+if [[ "$actual" != "$v8_version" ]]; then
+  echo "Expected V8 $v8_version at $v8, found $actual" >&2
+  exit 1
+fi
 gclient config --unmanaged --name v8 "$url"
 if [[ $os == android || $os == ios ]]; then
   echo "target_os = ['$os']" >> .gclient
