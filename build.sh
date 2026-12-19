@@ -22,6 +22,7 @@ checkout() {
 }
 checkout depot_tools https://chromium.googlesource.com/chromium/tools/depot_tools.git "$tools"
 export PATH="$work/depot_tools:$PATH" DEPOT_TOOLS_UPDATE=0
+"$work/depot_tools/ensure_bootstrap"
 url=https://chromium.googlesource.com/v8/v8.git
 checkout v8 "$url" "$v8"
 gclient config --unmanaged --name v8 "$url"
